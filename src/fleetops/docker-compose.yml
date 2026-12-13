@@ -1,0 +1,142 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # FleetOps 1.11.0 is a self-hosted container
+    # management hub in one container on your
+    # TerraMaster NAS: a live web UI at
+    # http://<NAS>:18990/ for managing Docker
+    # hosts, Docker Swarms and Kubernetes
+    # clusters that you connect to it. Packaged
+    # unmodified from the upstream author's
+    # official Docker Hub image
+    # fleets/fleetops:1.11.0, version-pinned for
+    # amd64 and arm64 (verified from the Docker
+    # Hub API), not latest. One distroless
+    # container with an embedded SQLite
+    # database; no external database or service
+    # is needed. Licence: the Community build is
+    # Apache-2.0 (upstream LICENSE bundled
+    # verbatim as upstream-LICENSE.txt); the
+    # Enterprise features in the same image stay
+    # off unless a paid license key is installed
+    # and are covered by the separate FleetOps
+    # Enterprise License in the upstream ee/
+    # directory. FleetOps is a trademark of its
+    # owner and the name is not used to endorse
+    # this package.
+    # Scope of this package, stated plainly: no
+    # Docker socket is passed into the container
+    # (socket access is effectively root on the
+    # host), so this package does NOT manage
+    # this NAS's own Docker containers. It runs
+    # as a management hub for other machines,
+    # which upstream supports as a plain server
+    # with neither Docker nor Kubernetes: add a
+    # Kubernetes cluster by pasting its
+    # kubeconfig, or add a remote Docker host or
+    # Swarm through the dial-out agent
+    # (fleets/fleetops-agent) on that host.
+    # Agents must connect over HTTPS: an HTTPS
+    # listener with a self-signed certificate
+    # generated into the app data folder
+    # (tls/cert.pem) already runs inside the
+    # container on port 9443, but only the HTTP
+    # UI port is published by this package. To
+    # enrol an agent, publish a free host port
+    # to container port 9443 in the TOS
+    # Container Manager, make the name fleetops
+    # resolve to this NAS on the agent host (the
+    # generated certificate is valid for
+    # localhost and fleetops), and pass the
+    # generated tls/cert.pem to the agent with
+    # its --ca flag together with the one-time
+    # join token shown in Admin, Environments.
+    image: fleets/fleetops:1.11.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # One mount: the whole app data folder is
+    # /data inside the container. It holds the
+    # SQLite database fleetops.db, the secret
+    # key secret.key (created mode 600 on first
+    # start; it seals stored kubeconfigs and
+    # stack secrets), and the generated TLS
+    # material under tls/ (key.pem mode 600).
+    # Privacy: user accounts, environment
+    # credentials, kubeconfigs, stack secrets
+    # and the audit log live only in this
+    # folder; whoever can read the folder or
+    # its backups can read them, and deleting
+    # the folder deletes them. Back up
+    # fleetops.db together with secret.key:
+    # without the key, stored kubeconfigs
+    # cannot be read.
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__:/data
+    # Web UI and REST API share this one
+    # published port: http://<NAS>:18990/
+    # (9000 inside the container). Plain HTTP.
+    # Authentication: no fixed or default
+    # credential is packaged. On first start,
+    # open http://<NAS>:18990/ promptly and
+    # create the administrator account: setup
+    # is only accepted within 10 minutes of the
+    # server starting, then locks until the
+    # server restarts, so if you miss the
+    # window, restart the app in TOS and create
+    # the account right away. Until you do,
+    # anyone who can reach the port could claim
+    # the administrator account, so claim it
+    # immediately after installing and keep
+    # port 18990 on a trusted LAN only; never
+    # expose it to the internet or forward it
+    # through your router. There is no public
+    # sign-up afterwards; the administrator
+    # creates further users. A FleetOps server
+    # is effectively root on every host it
+    # manages, so treat this port accordingly.
+    ports:
+      - "18990:9000"
+    # FLEETOPS_TLS_BIND starts the HTTPS
+    # listener agents need (see above) on
+    # container port 9443; it is not published
+    # by this package. No license file, secret
+    # key, SMTP, single sign-on or other
+    # external service is configured, and this
+    # file contains no credential.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - FLEETOPS_TLS_BIND=0.0.0.0:9443
+    # Runs as the unprivileged user
+    # 65532:65532, the distroless nonroot user
+    # the official image itself declares; no
+    # root phase. Everything the server writes
+    # is inside /data (the app data folder
+    # above: database, secret key, TLS
+    # material), and it listens on the
+    # unprivileged ports 9000 and 9443, so no
+    # root operation is needed. The app data
+    # folder must be writable by this user. No
+    # privileged mode, host networking, devices
+    # or Docker socket are used.
+    user: "65532:65532"
+    # Third-party API disclosure: FleetOps
+    # sends no telemetry or analytics and
+    # checks licenses offline. As packaged it
+    # contacts outside systems only for things
+    # you configure or trigger yourself, such
+    # as the Kubernetes API of a cluster whose
+    # kubeconfig you paste, git repositories
+    # and webhooks of stacks you define, Helm
+    # chart repositories, or SMTP and
+    # single-sign-on providers if you configure
+    # them (the last two need an Enterprise
+    # license). Agents you enrol dial in to
+    # this server; nothing is sent to the
+    # FleetOps project or this package's
+    # publisher.
+
+x-app-meta:
+  web:
+    port: 18990
+    protocol: http
